@@ -1,73 +1,60 @@
-export async function processImageFile(file: File): Promise<{ dataUrl: string; thumbnailDataUrl: string }> {
+const MAX_SIZE = 1024;
+const QUALITY = 0.7;
+
+function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = (e) => {
-      const img = new Image();
-      img.onload = () => {
-        // Create standard downscaled image
-        const canvas = document.createElement("canvas");
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          reject(new Error("Failed to get canvas context"));
-          return;
-        }
-
-        const MAX_SIZE = 1024;
-        let width = img.width;
-        let height = img.height;
-
-        if (width > height) {
-          if (width > MAX_SIZE) {
-            height *= MAX_SIZE / width;
-            width = MAX_SIZE;
-          }
-        } else {
-          if (height > MAX_SIZE) {
-            width *= MAX_SIZE / height;
-            height = MAX_SIZE;
-          }
-        }
-
-        canvas.width = width;
-        canvas.height = height;
-        ctx.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL("image/jpeg", 0.7);
-
-        // Create smaller thumbnail
-        const thumbCanvas = document.createElement("canvas");
-        const thumbCtx = thumbCanvas.getContext("2d");
-        if (!thumbCtx) {
-          reject(new Error("Failed to get thumbnail canvas context"));
-          return;
-        }
-
-        const THUMB_SIZE = 300;
-        let tWidth = img.width;
-        let tHeight = img.height;
-
-        if (tWidth > tHeight) {
-          if (tWidth > THUMB_SIZE) {
-            tHeight *= THUMB_SIZE / tWidth;
-            tWidth = THUMB_SIZE;
-          }
-        } else {
-          if (tHeight > THUMB_SIZE) {
-            tWidth *= THUMB_SIZE / tHeight;
-            tHeight = THUMB_SIZE;
-          }
-        }
-        
-        thumbCanvas.width = tWidth;
-        thumbCanvas.height = tHeight;
-        thumbCtx.drawImage(img, 0, 0, tWidth, tHeight);
-        const thumbnailDataUrl = thumbCanvas.toDataURL("image/jpeg", 0.7);
-
-        resolve({ dataUrl, thumbnailDataUrl });
-      };
-      img.onerror = () => reject(new Error("Failed to load image"));
-      img.src = e.target?.result as string;
-    };
+    reader.onload = (e) => resolve(e.target?.result as string);
     reader.onerror = () => reject(new Error("Failed to read file"));
     reader.readAsDataURL(file);
+  });
+}
+
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("Failed to load image"));
+    img.src = src;
+  });
+}
+
+/**
+ * Downscale an image file to a JPEG Blob no larger than 1024px on its longest
+ * edge. Producing a Blob (rather than a base64 data URL) keeps memory bounded
+ * when processing large batches, and the blob can be dropped right after upload.
+ */
+export async function imageFileToBlob(file: File): Promise<Blob> {
+  const dataUrl = await readFileAsDataUrl(file);
+  const img = await loadImage(dataUrl);
+
+  let width = img.width;
+  let height = img.height;
+
+  if (width > height) {
+    if (width > MAX_SIZE) {
+      height = Math.round((height * MAX_SIZE) / width);
+      width = MAX_SIZE;
+    }
+  } else {
+    if (height > MAX_SIZE) {
+      width = Math.round((width * MAX_SIZE) / height);
+      height = MAX_SIZE;
+    }
+  }
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Failed to get canvas context");
+  ctx.drawImage(img, 0, 0, width, height);
+
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error("Failed to encode image"))),
+      "image/jpeg",
+      QUALITY,
+    );
   });
 }

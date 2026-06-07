@@ -12,6 +12,10 @@ tags:
     description: Health operations
   - name: analysis
     description: Image analysis operations
+  - name: Storage
+    description: Object storage upload and serving endpoints.
+  - name: scans
+    description: Background archive scan jobs
 paths:
   /healthz:
     get:
@@ -47,6 +51,245 @@ paths:
             text/event-stream:
               schema:
                 type: string
+  /storage/uploads/request-url:
+    post:
+      tags: [Storage]
+      operationId: requestUploadUrl
+      summary: Request a presigned URL for file upload
+      description: |
+        Returns a presigned GCS URL for direct upload. The client sends JSON
+        metadata here, then uploads the file directly to the returned URL.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UploadUrlRequest"
+      responses:
+        "200":
+          description: Presigned upload URL generated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadUrlResponse"
+        "400":
+          description: Missing or invalid required fields.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "500":
+          description: Failed to generate upload URL.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /scans:
+    get:
+      tags: [scans]
+      operationId: listScans
+      summary: List archive scan jobs
+      responses:
+        "200":
+          description: List of scans, most recent first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListScansResponse"
+    post:
+      tags: [scans]
+      operationId: createScan
+      summary: Create a new archive scan job
+      description: |
+        Creates a background scan over already-uploaded objects. Returns the
+        job id; processing runs server-side and is polled via getScan.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateScanInput"
+      responses:
+        "200":
+          description: Scan created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateScanResponse"
+        "400":
+          description: Invalid input.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "503":
+          description: AI provider not configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /scans/{id}:
+    get:
+      tags: [scans]
+      operationId: getScan
+      summary: Get a scan job with progress
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Scan detail.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScanDetail"
+        "404":
+          description: Scan not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+    delete:
+      tags: [scans]
+      operationId: deleteScan
+      summary: Delete a scan job and its images
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Deleted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+  /scans/{id}/images:
+    get:
+      tags: [scans]
+      operationId: getScanImages
+      summary: Get images for a scan, filterable and paginated
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: filter
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, matches]
+            default: all
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [default, confidence]
+            default: default
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 200
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: Page of images.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScanImagesResponse"
+        "404":
+          description: Scan not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /scans/{id}/cancel:
+    post:
+      tags: [scans]
+      operationId: cancelScan
+      summary: Cancel a running or pending scan
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Cancel requested.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+  /storage/public-objects/{filePath}:
+    get:
+      tags: [Storage]
+      operationId: getPublicObject
+      summary: Serve a public asset from PUBLIC_OBJECT_SEARCH_PATHS
+      parameters:
+        - name: filePath
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Object content streamed with correct Content-Type.
+          content:
+            "*/*":
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: File not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /storage/objects/{objectPath}:
+    get:
+      tags: [Storage]
+      operationId: getStorageObject
+      summary: Serve an object entity from PRIVATE_OBJECT_DIR
+      parameters:
+        - name: objectPath
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Object content streamed with correct Content-Type.
+          content:
+            "*/*":
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: Object not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
 components:
   schemas:
     HealthStatus:
@@ -56,6 +299,12 @@ components:
           type: string
       required:
         - status
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
     AnalyzeImageItem:
       type: object
       required:
@@ -87,3 +336,160 @@ components:
           maxItems: 100
           items:
             $ref: "#/components/schemas/AnalyzeImageItem"
+    UploadUrlRequest:
+      type: object
+      required: [name, size, contentType]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: Original file name.
+        size:
+          type: integer
+          minimum: 1
+          description: File size in bytes.
+        contentType:
+          type: string
+          minLength: 1
+          description: MIME type of the file (e.g. `image/jpeg`).
+    UploadUrlResponse:
+      type: object
+      required: [uploadURL, objectPath]
+      properties:
+        uploadURL:
+          type: string
+          format: uri
+          description: Presigned GCS URL for PUT upload.
+        objectPath:
+          type: string
+          description: Normalized object path (e.g. `/objects/uploads/uuid`).
+        metadata:
+          $ref: "#/components/schemas/UploadUrlRequest"
+    CreateScanImage:
+      type: object
+      required: [filename, objectPath]
+      properties:
+        filename:
+          type: string
+          minLength: 1
+          maxLength: 500
+        objectPath:
+          type: string
+          minLength: 1
+          maxLength: 1000
+    CreateScanInput:
+      type: object
+      required: [query, images]
+      properties:
+        query:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        images:
+          type: array
+          minItems: 1
+          maxItems: 5000
+          items:
+            $ref: "#/components/schemas/CreateScanImage"
+    CreateScanResponse:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
+    ScanSummary:
+      type: object
+      required: [id, query, status, total, processed, matched, createdAt]
+      properties:
+        id:
+          type: string
+        query:
+          type: string
+        status:
+          type: string
+          enum: [pending, running, completed, canceled, error]
+        total:
+          type: integer
+        processed:
+          type: integer
+        matched:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: [string, "null"]
+          format: date-time
+    ScanDetail:
+      type: object
+      required: [id, query, status, total, processed, matched, createdAt]
+      properties:
+        id:
+          type: string
+        query:
+          type: string
+        status:
+          type: string
+          enum: [pending, running, completed, canceled, error]
+        total:
+          type: integer
+        processed:
+          type: integer
+        matched:
+          type: integer
+        error:
+          type: [string, "null"]
+        createdAt:
+          type: string
+          format: date-time
+        startedAt:
+          type: [string, "null"]
+          format: date-time
+        finishedAt:
+          type: [string, "null"]
+          format: date-time
+    ListScansResponse:
+      type: object
+      required: [scans]
+      properties:
+        scans:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScanSummary"
+    ScanImage:
+      type: object
+      required: [id, filename, objectPath, status]
+      properties:
+        id:
+          type: string
+        filename:
+          type: string
+        objectPath:
+          type: string
+        status:
+          type: string
+          enum: [pending, processing, done, error]
+        match:
+          type: [boolean, "null"]
+        confidence:
+          type: [integer, "null"]
+        reason:
+          type: [string, "null"]
+        error:
+          type: [string, "null"]
+    ScanImagesResponse:
+      type: object
+      required: [images, total]
+      properties:
+        images:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScanImage"
+        total:
+          type: integer
+    OkResponse:
+      type: object
+      required: [ok]
+      properties:
+        ok:
+          type: boolean

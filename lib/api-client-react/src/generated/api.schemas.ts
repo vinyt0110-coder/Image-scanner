@@ -9,6 +9,10 @@ export interface HealthStatus {
   status: string;
 }
 
+export interface ErrorEnvelope {
+  error: string;
+}
+
 export interface AnalyzeImageItem {
   /**
      * @minLength 1
@@ -35,4 +39,178 @@ export interface AnalyzeImagesInput {
      */
   images: AnalyzeImageItem[];
 }
+
+export interface UploadUrlRequest {
+  /**
+     * Original file name.
+     * @minLength 1
+     */
+  name: string;
+  /**
+     * File size in bytes.
+     * @minimum 1
+     */
+  size: number;
+  /**
+     * MIME type of the file (e.g. `image/jpeg`).
+     * @minLength 1
+     */
+  contentType: string;
+}
+
+export interface UploadUrlResponse {
+  /** Presigned GCS URL for PUT upload. */
+  uploadURL: string;
+  /** Normalized object path (e.g. `/objects/uploads/uuid`). */
+  objectPath: string;
+  metadata?: UploadUrlRequest;
+}
+
+export interface CreateScanImage {
+  /**
+     * @minLength 1
+     * @maxLength 500
+     */
+  filename: string;
+  /**
+     * @minLength 1
+     * @maxLength 1000
+     */
+  objectPath: string;
+}
+
+export interface CreateScanInput {
+  /**
+     * @minLength 1
+     * @maxLength 2000
+     */
+  query: string;
+  /**
+     * @minItems 1
+     * @maxItems 5000
+     */
+  images: CreateScanImage[];
+}
+
+export interface CreateScanResponse {
+  id: string;
+}
+
+export type ScanSummaryStatus = typeof ScanSummaryStatus[keyof typeof ScanSummaryStatus];
+
+
+export const ScanSummaryStatus = {
+  pending: 'pending',
+  running: 'running',
+  completed: 'completed',
+  canceled: 'canceled',
+  error: 'error',
+} as const;
+
+export interface ScanSummary {
+  id: string;
+  query: string;
+  status: ScanSummaryStatus;
+  total: number;
+  processed: number;
+  matched: number;
+  createdAt: string;
+  /** @nullable */
+  finishedAt?: string | null;
+}
+
+export type ScanDetailStatus = typeof ScanDetailStatus[keyof typeof ScanDetailStatus];
+
+
+export const ScanDetailStatus = {
+  pending: 'pending',
+  running: 'running',
+  completed: 'completed',
+  canceled: 'canceled',
+  error: 'error',
+} as const;
+
+export interface ScanDetail {
+  id: string;
+  query: string;
+  status: ScanDetailStatus;
+  total: number;
+  processed: number;
+  matched: number;
+  /** @nullable */
+  error?: string | null;
+  createdAt: string;
+  /** @nullable */
+  startedAt?: string | null;
+  /** @nullable */
+  finishedAt?: string | null;
+}
+
+export interface ListScansResponse {
+  scans: ScanSummary[];
+}
+
+export type ScanImageStatus = typeof ScanImageStatus[keyof typeof ScanImageStatus];
+
+
+export const ScanImageStatus = {
+  pending: 'pending',
+  processing: 'processing',
+  done: 'done',
+  error: 'error',
+} as const;
+
+export interface ScanImage {
+  id: string;
+  filename: string;
+  objectPath: string;
+  status: ScanImageStatus;
+  /** @nullable */
+  match?: boolean | null;
+  /** @nullable */
+  confidence?: number | null;
+  /** @nullable */
+  reason?: string | null;
+  /** @nullable */
+  error?: string | null;
+}
+
+export interface ScanImagesResponse {
+  images: ScanImage[];
+  total: number;
+}
+
+export interface OkResponse {
+  ok: boolean;
+}
+
+export type GetScanImagesParams = {
+filter?: GetScanImagesFilter;
+sort?: GetScanImagesSort;
+/**
+ * @minimum 1
+ * @maximum 1000
+ */
+limit?: number;
+/**
+ * @minimum 0
+ */
+offset?: number;
+};
+
+export type GetScanImagesFilter = typeof GetScanImagesFilter[keyof typeof GetScanImagesFilter];
+
+
+export const GetScanImagesFilter = {
+  all: 'all',
+  matches: 'matches',
+} as const;
+
+export type GetScanImagesSort = typeof GetScanImagesSort[keyof typeof GetScanImagesSort];
+
+
+export const GetScanImagesSort = {
+  default: 'default',
+  confidence: 'confidence',
+} as const;
 
