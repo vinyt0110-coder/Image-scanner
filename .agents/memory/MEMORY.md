@@ -1,0 +1,2 @@
+- [Portkey custom gateway](portkey-gateway.md) — all LLM calls route through a self-hosted Portkey gateway (not public api.portkey.ai, not OpenAI direct, not Replit AI); 403/033 means base-URL/workspace mismatch.
+- [SSE streaming abort](sse-streaming-abort.md) — detect client disconnect with res.on("close")+writableEnded, not req.on("close"); use raw fetch (not OpenAI SDK, which hangs in the bundled server) for AI calls.
