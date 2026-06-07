@@ -10,6 +10,8 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: analysis
+    description: Image analysis operations
 paths:
   /healthz:
     get:
@@ -24,6 +26,27 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /analyze-images:
+    post:
+      operationId: analyzeImages
+      tags: [analysis]
+      summary: Analyze a batch of images for requested features
+      description: >
+        Streams analysis results (Server-Sent Events) as each image is
+        evaluated against the requested feature query.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnalyzeImagesInput"
+      responses:
+        "200":
+          description: SSE stream of per-image analysis results
+          content:
+            text/event-stream:
+              schema:
+                type: string
 components:
   schemas:
     HealthStatus:
@@ -33,4 +56,26 @@ components:
           type: string
       required:
         - status
-
+    AnalyzeImageItem:
+      type: object
+      required:
+        - id
+        - dataUrl
+      properties:
+        id:
+          type: string
+        dataUrl:
+          type: string
+    AnalyzeImagesInput:
+      type: object
+      required:
+        - query
+        - images
+      properties:
+        query:
+          type: string
+          minLength: 1
+        images:
+          type: array
+          items:
+            $ref: "#/components/schemas/AnalyzeImageItem"
