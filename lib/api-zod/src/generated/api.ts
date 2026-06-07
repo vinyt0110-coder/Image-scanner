@@ -22,15 +22,24 @@ export const HealthCheckResponse = zod.object({
 
  * @summary Analyze a batch of images for requested features
  */
+export const analyzeImagesBodyQueryMax = 2000;
+
+export const analyzeImagesBodyImagesItemIdMax = 200;
+
+export const analyzeImagesBodyImagesItemDataUrlMax = 15000000;
+
+
+export const analyzeImagesBodyImagesItemDataUrlRegExp = new RegExp('^data:image\/(png|jpe?g|webp|gif);base64,');
+export const analyzeImagesBodyImagesMax = 100;
 
 
 
 export const AnalyzeImagesBody = zod.object({
-  "query": zod.string().min(1),
+  "query": zod.string().min(1).max(analyzeImagesBodyQueryMax),
   "images": zod.array(zod.object({
-  "id": zod.string(),
-  "dataUrl": zod.string()
-}))
+  "id": zod.string().min(1).max(analyzeImagesBodyImagesItemIdMax),
+  "dataUrl": zod.string().min(1).max(analyzeImagesBodyImagesItemDataUrlMax).regex(analyzeImagesBodyImagesItemDataUrlRegExp)
+})).min(1).max(analyzeImagesBodyImagesMax)
 })
 
 

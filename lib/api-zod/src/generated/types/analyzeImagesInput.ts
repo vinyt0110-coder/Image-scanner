@@ -8,7 +8,14 @@
 import type { AnalyzeImageItem } from './analyzeImageItem';
 
 export interface AnalyzeImagesInput {
-  /** @minLength 1 */
+  /**
+     * @minLength 1
+     * @maxLength 2000
+     */
   query: string;
+  /**
+     * @minItems 1
+     * @maxItems 100
+     */
   images: AnalyzeImageItem[];
 }
