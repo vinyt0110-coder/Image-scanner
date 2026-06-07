@@ -1,2 +1,4 @@
 - [Portkey custom gateway](portkey-gateway.md) — all LLM calls route through a self-hosted Portkey gateway (not public api.portkey.ai, not OpenAI direct, not Replit AI); 403/033 means base-URL/workspace mismatch.
 - [SSE streaming abort](sse-streaming-abort.md) — detect client disconnect with res.on("close")+writableEnded, not req.on("close"); use raw fetch (not OpenAI SDK, which hangs in the bundled server) for AI calls.
+- [Scan resume accounting](scan-resume-accounting.md) — on resume, recompute processed from done+error (any non-reprocessed terminal status), or the job never reconciles to total.
+- [No auth + object serving](no-auth-object-serving.md) — app has no auth by design; private objects served over unguessable UUID paths with ACL disabled — accepted limitation, not a regression.

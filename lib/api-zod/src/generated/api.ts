@@ -43,3 +43,182 @@ export const AnalyzeImagesBody = zod.object({
 })
 
 
+/**
+ * Returns a presigned GCS URL for direct upload. The client sends JSON
+metadata here, then uploads the file directly to the returned URL.
+
+ * @summary Request a presigned URL for file upload
+ */
+
+
+
+
+
+export const RequestUploadUrlBody = zod.object({
+  "name": zod.string().min(1).describe('Original file name.'),
+  "size": zod.number().min(1).describe('File size in bytes.'),
+  "contentType": zod.string().min(1).describe('MIME type of the file (e.g. `image\/jpeg`).')
+})
+
+
+
+
+
+
+export const RequestUploadUrlResponse = zod.object({
+  "uploadURL": zod.string().url().describe('Presigned GCS URL for PUT upload.'),
+  "objectPath": zod.string().describe('Normalized object path (e.g. `\/objects\/uploads\/uuid`).'),
+  "metadata": zod.object({
+  "name": zod.string().min(1).describe('Original file name.'),
+  "size": zod.number().min(1).describe('File size in bytes.'),
+  "contentType": zod.string().min(1).describe('MIME type of the file (e.g. `image\/jpeg`).')
+}).optional()
+})
+
+
+/**
+ * @summary List archive scan jobs
+ */
+export const ListScansResponse = zod.object({
+  "scans": zod.array(zod.object({
+  "id": zod.string(),
+  "query": zod.string(),
+  "status": zod.enum(['pending', 'running', 'completed', 'canceled', 'error']),
+  "total": zod.number(),
+  "processed": zod.number(),
+  "matched": zod.number(),
+  "createdAt": zod.coerce.date(),
+  "finishedAt": zod.coerce.date().nullish()
+}))
+})
+
+
+/**
+ * Creates a background scan over already-uploaded objects. Returns the
+job id; processing runs server-side and is polled via getScan.
+
+ * @summary Create a new archive scan job
+ */
+export const createScanBodyQueryMax = 2000;
+
+export const createScanBodyImagesItemFilenameMax = 500;
+
+export const createScanBodyImagesItemObjectPathMax = 1000;
+
+export const createScanBodyImagesMax = 5000;
+
+
+
+export const CreateScanBody = zod.object({
+  "query": zod.string().min(1).max(createScanBodyQueryMax),
+  "images": zod.array(zod.object({
+  "filename": zod.string().min(1).max(createScanBodyImagesItemFilenameMax),
+  "objectPath": zod.string().min(1).max(createScanBodyImagesItemObjectPathMax)
+})).min(1).max(createScanBodyImagesMax)
+})
+
+export const CreateScanResponse = zod.object({
+  "id": zod.string()
+})
+
+
+/**
+ * @summary Get a scan job with progress
+ */
+export const GetScanParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const GetScanResponse = zod.object({
+  "id": zod.string(),
+  "query": zod.string(),
+  "status": zod.enum(['pending', 'running', 'completed', 'canceled', 'error']),
+  "total": zod.number(),
+  "processed": zod.number(),
+  "matched": zod.number(),
+  "error": zod.string().nullish(),
+  "createdAt": zod.coerce.date(),
+  "startedAt": zod.coerce.date().nullish(),
+  "finishedAt": zod.coerce.date().nullish()
+})
+
+
+/**
+ * @summary Delete a scan job and its images
+ */
+export const DeleteScanParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const DeleteScanResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+/**
+ * @summary Get images for a scan, filterable and paginated
+ */
+export const GetScanImagesParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const getScanImagesQueryFilterDefault = `all`;
+export const getScanImagesQuerySortDefault = `default`;
+export const getScanImagesQueryLimitDefault = 200;
+export const getScanImagesQueryLimitMax = 1000;
+
+export const getScanImagesQueryOffsetDefault = 0;
+export const getScanImagesQueryOffsetMin = 0;
+
+
+
+export const GetScanImagesQueryParams = zod.object({
+  "filter": zod.enum(['all', 'matches']).default(getScanImagesQueryFilterDefault),
+  "sort": zod.enum(['default', 'confidence']).default(getScanImagesQuerySortDefault),
+  "limit": zod.coerce.number().min(1).max(getScanImagesQueryLimitMax).default(getScanImagesQueryLimitDefault),
+  "offset": zod.coerce.number().min(getScanImagesQueryOffsetMin).default(getScanImagesQueryOffsetDefault)
+})
+
+export const GetScanImagesResponse = zod.object({
+  "images": zod.array(zod.object({
+  "id": zod.string(),
+  "filename": zod.string(),
+  "objectPath": zod.string(),
+  "status": zod.enum(['pending', 'processing', 'done', 'error']),
+  "match": zod.boolean().nullish(),
+  "confidence": zod.number().nullish(),
+  "reason": zod.string().nullish(),
+  "error": zod.string().nullish()
+})),
+  "total": zod.number()
+})
+
+
+/**
+ * @summary Cancel a running or pending scan
+ */
+export const CancelScanParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const CancelScanResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+/**
+ * @summary Serve a public asset from PUBLIC_OBJECT_SEARCH_PATHS
+ */
+export const GetPublicObjectParams = zod.object({
+  "filePath": zod.coerce.string()
+})
+
+
+/**
+ * @summary Serve an object entity from PRIVATE_OBJECT_DIR
+ */
+export const GetStorageObjectParams = zod.object({
+  "objectPath": zod.coerce.string()
+})
+
+
