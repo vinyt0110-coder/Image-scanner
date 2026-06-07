@@ -1,12 +1,24 @@
 import { Router, type IRouter } from "express";
 import OpenAI from "openai";
+import { PORTKEY_GATEWAY_URL, createHeaders } from "portkey-ai";
 import { AnalyzeImagesBody } from "@workspace/api-zod";
 
 const router: IRouter = Router();
 
-const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+const PORTKEY_API_KEY = process.env.PORTKEY_API_KEY ?? "";
+const PORTKEY_VIRTUAL_KEY = process.env.PORTKEY_VIRTUAL_KEY ?? "";
 
-const MODEL = "gpt-4o-mini";
+const client = new OpenAI({
+  apiKey: "portkey",
+  baseURL: PORTKEY_GATEWAY_URL,
+  defaultHeaders: createHeaders({
+    apiKey: PORTKEY_API_KEY,
+    virtualKey: PORTKEY_VIRTUAL_KEY,
+  }),
+});
+
+const MODEL = process.env.AI_MODEL ?? "gpt-5.2";
+const IS_REASONING_MODEL = /^(gpt-5|o\d)/.test(MODEL);
 const CONCURRENCY = 5;
 const MAX_RETRIES = 4;
 
@@ -35,10 +47,8 @@ function isRetryable(err: unknown): boolean {
 }
 
 async function analyzeOne(query: string, dataUrl: string): Promise<AnalysisResult> {
-  const completion = await client.chat.completions.create({
+  const params: OpenAI.Chat.ChatCompletionCreateParamsNonStreaming = {
     model: MODEL,
-    temperature: 0,
-    max_tokens: 300,
     response_format: { type: "json_object" },
     messages: [
       { role: "system", content: SYSTEM_PROMPT },
@@ -50,7 +60,17 @@ async function analyzeOne(query: string, dataUrl: string): Promise<AnalysisResul
         ],
       },
     ],
-  });
+  };
+
+  if (IS_REASONING_MODEL) {
+    params.max_completion_tokens = 2000;
+    params.reasoning_effort = "low";
+  } else {
+    params.max_tokens = 300;
+    params.temperature = 0;
+  }
+
+  const completion = await client.chat.completions.create(params);
 
   const raw = completion.choices[0]?.message?.content ?? "{}";
   let parsed: Record<string, unknown> = {};
@@ -93,6 +113,13 @@ router.post("/analyze-images", async (req, res): Promise<void> => {
   const parsed = AnalyzeImagesBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+
+  if (!PORTKEY_API_KEY || !PORTKEY_VIRTUAL_KEY) {
+    res
+      .status(503)
+      .json({ error: "AI provider is not configured (missing Portkey credentials)." });
     return;
   }
 
